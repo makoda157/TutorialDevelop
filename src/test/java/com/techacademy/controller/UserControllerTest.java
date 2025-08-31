@@ -1,63 +1,89 @@
 package com.techacademy.controller;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 
 import com.techacademy.entity.User;
+import com.techacademy.service.UserService;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@ExtendWith(SpringExtension.class)
+@WebMvcTest(UserController.class)
+@Import(UserControllerTest.TestConfig.class) // @MockBeanを使わずテスト用サービスを注入
 class UserControllerTest {
+
+    @Autowired
     private MockMvc mockMvc;
 
-    private final WebApplicationContext webApplicationContext;
-
-    UserControllerTest(WebApplicationContext context) {
-        this.webApplicationContext = context;
-    }
-
-    @BeforeEach
-    void beforeEach() {
-        // Spring Securityを有効にする
-        mockMvc = MockMvcBuilders
-                .webAppContextSetup(webApplicationContext)
-                .apply(springSecurity()).build();
-    }
-
+    /** getList() の要求どおりの検証 */
+    @WithMockUser(username = "tester", roles = {"USER"}) // ★ 擬似ログイン（セキュリティ有効のまま通す）
     @Test
-    @DisplayName("User更新画面")
-    @WithMockUser
-    void testGetUser() throws Exception {
-        // HTTPリクエストに対するレスポンスの検証
-        MvcResult result = mockMvc.perform(get("/user/update/1/")) // URLにアクセス
-            .andExpect(status().isOk()) // ステータスを確認
-            .andExpect(model().attributeExists("user")) // Modelの内容を確認
-            .andExpect(model().hasNoErrors()) // Modelのエラー有無の確認
-            .andExpect(view().name("user/update")) // viewの確認
-            .andReturn(); // 内容の取得
+    void getList_shouldReturn200_andModelHasUserlist_andNoErrors_andViewIsUserList_andListHas3ItemsWithExpectedIdAndName() throws Exception {
 
-        // userの検証
-        // Modelからuserを取り出す
-        User user = (User)result.getModelAndView().getModel().get("user");
-        assertEquals(1, user.getId());
-        assertEquals("キラメキ太郎", user.getName());
+        // 実行 & 画面検証
+        MvcResult result = mockMvc.perform(get("/user/list"))
+                // HTTPステータス 200 OK
+                .andExpect(status().isOk())
+                // Modelに "userlist" が含まれる
+                .andExpect(model().attributeExists("userlist"))
+                // Modelにエラーが無い
+                .andExpect(model().hasNoErrors())
+                // view名が "user/list"
+                .andExpect(view().name("user/list"))
+                .andReturn();
+
+        // Modelから userlist を取り出し
+        @SuppressWarnings("unchecked")
+        List<User> userlist = (List<User>) result.getModelAndView().getModel().get("userlist");
+
+        // 件数が3件
+        assertThat(userlist).isNotNull();
+        assertThat(userlist).hasSize(3);
+
+        // id と name を検証（テスト用スタブの想定値）
+        assertThat(userlist.get(0).getId()).isEqualTo(1);
+        assertThat(userlist.get(0).getName()).isEqualTo("山田太郎");
+
+        assertThat(userlist.get(1).getId()).isEqualTo(2);
+        assertThat(userlist.get(1).getName()).isEqualTo("山田花子");
+
+        assertThat(userlist.get(2).getId()).isEqualTo(3);
+        assertThat(userlist.get(2).getName()).isEqualTo("佐藤次郎");
+    }
+
+    /** @MockBean を使わず UserService を差し替えるためのミニマル構成 */
+    @TestConfiguration
+    static class TestConfig {
+        @Bean
+        UserService userServiceStub() {
+            return new UserServiceStub();
+        }
+    }
+
+    /** Controller が依存する UserService のスタブ実装（DB未使用） */
+    static class UserServiceStub extends UserService {
+        UserServiceStub() { super(null); } // 親コンストラクタの要件に合わせてnull渡し（未使用）
+
+        @Override
+        public List<User> getUserList() {
+            List<User> list = new ArrayList<>();
+            User u1 = new User(); u1.setId(1); u1.setName("山田太郎");
+            User u2 = new User(); u2.setId(2); u2.setName("山田花子");
+            User u3 = new User(); u3.setId(3); u3.setName("佐藤次郎");
+            list.add(u1); list.add(u2); list.add(u3);
+            return list;
+        }
     }
 }
