@@ -4,8 +4,8 @@ import java.util.Set;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult; // 追加
-import org.springframework.validation.annotation.Validated; // 追加
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,58 +28,64 @@ public class UserController {
     /** 一覧画面を表示 */
     @GetMapping("/list")
     public String getList(Model model) {
-        // 全件検索結果をModelに登録
         model.addAttribute("userlist", service.getUserList());
-        // user/list.htmlに画面遷移
         return "user/list";
     }
 
     /** User登録画面を表示 */
     @GetMapping("/register")
-    public String getRegister(@ModelAttribute User user) {
-        // User登録画面に遷移
+    public String getregister(@ModelAttribute User user) {
         return "user/register";
     }
 
-    // ----- 変更ここから -----
     /** User登録処理 */
     @PostMapping("/register")
-    public String postRegister(@Validated User user, BindingResult res, Model model) {
-        if(res.hasErrors()) {
-            // エラーあり
-            return getRegister(user);
+    public String postRegister(@Validated @ModelAttribute User user,
+                               BindingResult res,
+                               Model model) {
+        if (res.hasErrors()) {
+            return getregister(user);
         }
-        // User登録
         service.saveUser(user);
-        // 一覧画面にリダイレクト
         return "redirect:/user/list";
     }
-    // ----- 変更ここまで -----
 
-    /** User更新画面を表示 */
-    @GetMapping("/update/{id}/")
-    public String getUser(@PathVariable("id") Integer id, Model model) {
-        // Modelに登録
-        model.addAttribute("user", service.getUser(id));
-        // User更新画面に遷移
+    /** User更新画面を表示（一覧→更新、または更新エラー戻りの両対応） */
+    @GetMapping({"/update/{id}", "/update/{id}/", "/update"})
+    public String getUser(@PathVariable(name = "id", required = false) Integer id,
+                          @ModelAttribute("user") User user,
+                          Model model) {
+        if (id != null) {
+            // 一覧からの遷移：DBから取得して表示
+            model.addAttribute("user", service.getUser(id));
+        } else {
+            // postUser() からのエラー戻り：直前入力をそのまま再表示
+            model.addAttribute("user", user);
+        }
         return "user/update";
     }
 
-    /** User更新処理 */
-    @PostMapping("/update/{id}/")
-    public String postUser(User user) {
-        // User登録
+    /** User更新処理（バリデーションあり） */
+    @PostMapping({"/update/{id}", "/update/{id}/"})
+    public String postUser(@PathVariable("id") Integer id,
+                           @Validated @ModelAttribute("user") User user,
+                           BindingResult res,
+                           Model model) {
+        // URLの id を優先して設定（改ざん・未送信対策）
+        user.setId(id);
+
+        if (res.hasErrors()) {
+            // エラー時は同画面へ。id=null で getUser() に「POSTからの戻り」を知らせる
+            return getUser(null, user, model);
+        }
         service.saveUser(user);
-        // 一覧画面にリダイレクト
         return "redirect:/user/list";
     }
 
-    /** User削除処理 */
+    /** User削除処理（一覧からの一括削除） */
     @PostMapping(path="list", params="deleteRun")
     public String deleteRun(@RequestParam(name="idck") Set<Integer> idck, Model model) {
-        // Userを一括削除
         service.deleteUser(idck);
-        // 一覧画面にリダイレクト
         return "redirect:/user/list";
     }
 }
